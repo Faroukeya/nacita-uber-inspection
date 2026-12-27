@@ -260,6 +260,23 @@
 .df-brk .b1{color:#1E8E4E}.df-brk .b2{color:#1D5FA8}
 .df-ex{font-size:12px;color:#233A2D;margin-top:3px}
 .df-warn{margin-top:8px;background:#FFF7E8;border:1px solid #F2DFBB;border-radius:9px;padding:6px 8px;font-size:11.5px;line-height:1.5;color:#6B4E14}
+
+  .pick{position:relative}
+  .plist{position:absolute;z-index:40;inset-inline:0;top:calc(100% + 4px);max-height:280px;overflow:auto;
+         background:#fff;border:1.5px solid #CFE3D7;border-radius:14px;box-shadow:0 12px 30px rgba(14,27,21,.16)}
+  .plist[hidden]{display:none}
+  .prow{display:flex;align-items:baseline;gap:8px;padding:11px 13px;cursor:pointer;border-bottom:1px solid #EEF5F1}
+  .prow:last-child{border-bottom:0}
+  .prow:hover,.prow:focus{background:#EAF8F0;outline:none}
+  .prow .ar{font-weight:700;color:#0E1B15}
+  .prow .la{font-size:12.5px;color:#5B6B63;direction:ltr;margin-inline-start:auto}
+  .prow.more .ar{color:#007A38}
+  .prow .yrs{font-size:12px;color:#8A9A92}
+  .warn{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#FFF6E5;border:1px solid #F2D9A6;
+        color:#7A5300;font-size:13.5px;line-height:1.6}
+  .warn[hidden]{display:none}
+  label.sub{font-size:13.5px;color:#5B6B63;margin-top:10px}
+  #year-hint{margin-top:6px}
 </style>
 </head>
 <body>
@@ -328,10 +345,32 @@
       </div>
 
       <div class="field">
-        <label for="model">الماركة أو الموديل</label>
-        <input id="model" name="model" type="text" inputmode="text"
-               placeholder="اكتب الماركة أو الموديل" aria-describedby="model-err">
+        <label for="brandSearch">الماركة</label>
+        <div class="pick">
+          <input id="brandSearch" type="text" inputmode="text" autocomplete="off"
+                 placeholder="دوّر على الماركة — عربي أو إنجليزي" aria-describedby="brand-err">
+          <div class="plist" id="brandList" role="listbox" aria-label="الماركات" hidden></div>
+        </div>
+        <p class="hint" id="brand-chosen" hidden></p>
+        <p class="err" id="brand-err" role="alert"></p>
+      </div>
+
+      <div class="field" id="modelField" hidden>
+        <label for="modelSearch">الموديل</label>
+        <div class="pick">
+          <input id="modelSearch" type="text" inputmode="text" autocomplete="off"
+                 placeholder="دوّر على الموديل" aria-describedby="model-err">
+          <div class="plist" id="modelList" role="listbox" aria-label="الموديلات" hidden></div>
+        </div>
+        <p class="hint" id="model-chosen" hidden></p>
         <p class="err" id="model-err" role="alert"></p>
+        <div id="modelFreeWrap" hidden>
+          <label for="modelFree" class="sub">اكتب الموديل بنفسك</label>
+          <input id="modelFree" type="text" inputmode="text" autocomplete="off"
+                 placeholder="مثال: Elantra 2019">
+          <p class="warn" id="model-warn" role="status" hidden></p>
+        </div>
+        <input id="model" name="model" type="hidden" value="">
       </div>
 
       <div class="field">
@@ -382,6 +421,12 @@
         <span>قرأت معايير الكشف للخدمة اللي بختارها وأوافق عليها</span>
       </label>
       <p class="err" id="agree-err" role="alert"></p>
+
+      <label class="agree" id="feeAckWrap" for="feeAck">
+        <input type="checkbox" id="feeAck" name="feeAck">
+        <span>أوافق على رسوم الكشف 350 جنيه، غير مستردة، والكشف صالح 14 يوم</span>
+      </label>
+      <p class="err" id="feeAck-err" role="alert"></p>
 
       <button type="submit" id="submitBtn" disabled aria-disabled="true">الإرسال غير متاح حاليًا</button>
       <p class="send-note" id="sendNote">الحجز أونلاين متوقف مؤقتًا، وبياناتك مش هتتبعت في أي مكان دلوقتي.</p>
@@ -577,13 +622,15 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     else setError("odometer", "");
 
     const model = $("model").value.trim();
-    if (model.length < 2) bad("model", "اكتب الماركة أو الموديل.");
+    if (model.length < 2) bad("model", "اختار الماركة والموديل من القايمة.");
     else setError("model", "");
 
     const year = cleanNumber($("year").value);
     if (!year) bad("year", "اكتب سنة الصنع.");
     else if (Number(year) < YEAR_MIN || Number(year) > YEAR_MAX)
       bad("year", "سنة الصنع لازم تكون بين " + YEAR_MIN + " و " + YEAR_MAX + ".");
+    else if (window.carYearError && carYearError(Number(year)))
+      bad("year", carYearError(Number(year)));
     else setError("year", "");
 
     const svc = form.querySelector('input[name="service"]:checked');
@@ -593,8 +640,15 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     if (!agree.checked) bad("agree", "لازم تعلم على «قرأت الشروط» الأول.");
     else setError("agree", "");
 
+    const feeBox = $("feeAck");
+    if (feeBox && !feeBox.checked) bad("feeAck", "لازم توافق على رسوم الكشف 350 جنيه عشان تكمل.");
+    else setError("feeAck", "");
+
     return firstBad ? { ok: false, firstBad: firstBad } : { ok: true };
   }
+
+  const feeAckEl = $("feeAck");
+  if (feeAckEl) feeAckEl.addEventListener("change", () => setError("feeAck", ""));
 
   /* ---------- الإرسال ---------- */
   function buildData() {
@@ -608,6 +662,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
       year: cleanNumber($("year").value),
       service: svc ? svc.value : "",
       agree: agree.checked,
+      feeAck: $("feeAck") ? $("feeAck").checked : false,
       sent_at: new Date().toISOString(),
       page: location.href
     };
@@ -684,5 +739,234 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   });
 })();
 </script>
+
+<script>
+/* ===== اختيار الماركة والموديل على مرحلتين ===== */
+(function(){
+  var CAR = {"b":[["AION","أيون / ايون"],["AITO","آيتو"],["Alfa Romeo","ألفا روميو"],["Arcfox","أركفوكس / اركفوكس"],["ARCFOX",""],["Audi","أودي / اودي"],["Avatr","أفارت"],["BAIC","بايك"],["Bestune","بيستون"],["Besturn",""],["BMW","بي إم دبليو / بي ام دبليو"],["Brilliance","بريليانس"],["BYD","بي واي دي / بي واي دى"],["Chana","تشنا"],["Chang'an",""],["Changan","شنجان / تشانجان / شانجان"],["Changhe","تشانجهي"],["Chery","شيري"],["Chevrolet","شيفروليه / شيفرولية"],["Chrysler","كرايسلر"],["Citroen","ستروين / سيتروين"],["Cupra","كوبرا"],["Dacia","داتشيا"],["Daewoo","دايوو"],["Daihatsu","ديهاتسو"],["Dayun","دايون"],["Deepal","ديبال"],["DFSK","دي إف إس كي"],["Dodge","دودج"],["Dongfeng","دونج فانج / دونج فنج / دونج فينج"],["DongFeng",""],["DS","دي إس"],["FAW","فاو"],["Fiat","فيات"],["Ford","فورد"],["Forthing","فورثينج"],["GAC","جي إيه سي"],["Geely","جيلي"],["GMC","جي إم سي"],["Great",""],["Great Wall","جريت وول"],["GWM","جي دبليو إم"],["Hafei","هافي"],["Haima","هايما"],["Haval","هاڤال / هافال"],["Hawtai","هاوتاي"],["Honda","هوندا"],["Hongqi","هونجتشي"],["Huanghai","هوانجهاي"],["Hummer","هامر"],["Hycan","هايكان"],["Hyundai","هيونداي / هيونداى"],["Infiniti","إنفينيتي"],["JAC","جاك"],["JAECOO","جيكو"],["Jaguar","جاكوار"],["Jeep","جيب"],["Jetour","جيتور"],["JMC","جي إم سي"],["Jonway","جون واي"],["Kaiyi","كايي"],["Karry","كاري"],["Kenbo","كينبو"],["KG Mobility","كي جي موبيليتي"],["KGM","كي جي إم"],["Kia","كيا"],["Lada","لادا"],["Land","لاند"],["Landwind","لاند ويند"],["Lexus","ليكسوس"],["Lifan","ليفان"],["Lincoln","لينكولن"],["Luxgen","لوكسجين"],["Lynk & Co","لينك آند كو"],["Mahindra","ماهيندرا"],["Maruti","ماروتي"],["Maruti Suzuki","ماروتي سوزوكي"],["Mazda","مازدا"],["Mercedes-Benz","مرسيدس / مرسيدس بنز"],["MG","إم جي / ام جي"],["Mini","ميني"],["MINI","ميني"],["Mitsubishi","ميتسوبيشي"],["Nio","نيو"],["Nissan","نيسان"],["Opel","أوبل / اوبل"],["Peugeot","بيجو"],["Proton","بروتون"],["Renault","رينو"],["Saab","ساب"],["Saturn","ساتورن"],["Seat","سيات"],["Shineray","شاينراي"],["Shuanghuan","شوانجهوان"],["Skoda","سكودا"],["Smart","سمارت"],["Soueast","سواست / سوياست"],["Speranza","سبيرانزا"],["Ssangyong","سانج يونج"],["Subaru","سوبارو"],["Suzuki","سوزوكي"],["Tesla","تيسلا"],["Tianye","تيان يي"],["Toyota","تويوتا / تويوطا"],["Vauxhall","فوكسهول"],["Venucia","فينوتشيا"],["VGV","في جي في"],["Volkswagen","فولكس فاجن / فولكسفاجن"],["Volvo","فولفو"],["XPENG","إكس بنج / اكس بينج"],["Zeekr","زيكر"],["Zotye","زوتي"],["ZXAUTO","زد إكس أوتو"]],"m":[[0,"I60","",2000,2020],[1,"M9","",0,2020],[2,"Giulietta","جوليتا",2000,0],[3,"Kaola","كاولا",2000,0],[3,"S5","إس 5",2000,0],[3,"T1","",2000,0],[4,"KAOLA","كاولا",0,2020],[4,"S5","إس 5",0,2020],[4,"T1","",0,2020],[5,"A3","",2000,2014],[5,"A4","",2000,2014],[5,"A5","",2000,2017],[5,"A6","",2000,2017],[5,"A7","",0,2017],[5,"A8","",0,2017],[5,"Allroad","ألرود",0,2017],[5,"Avant","أفانت",2000,2017],[5,"e-tron","إي ترون",0,2017],[5,"Q2","",0,2017],[5,"Q3","",2000,2017],[5,"Q5","",2000,2017],[5,"Q7","",2000,2017],[5,"Q9","",0,2017],[5,"RS 3","",0,2017],[5,"RS 4","",0,2017],[5,"RS 5","",0,2017],[5,"RS 6","",0,2017],[5,"RS 7","",0,2017],[5,"RS Q3","",0,2017],[5,"S3","",0,2017],[5,"S4","",0,2017],[5,"S5","إس 5",0,2017],[5,"S6","",0,2017],[5,"S7","",0,2017],[5,"S8","",0,2017],[5,"SQ5","",0,2017],[6,"' 07 '","",2000,2020],[7,"A1","",2000,0],[7,"BJ20","",2000,2017],[7,"BJ30","",2000,2017],[7,"BJ30e","",2000,2020],[7,"D50","",2000,0],[7,"EU5","",2000,0],[7,"EX360","",2000,0],[7,"H3","",2000,0],[7,"M20","",2000,0],[7,"M60","",2000,0],[7,"PLUS","بلس",2000,2020],[7,"X25","",2000,0],[7,"X3","",2000,0],[7,"x3","",0,2020],[7,"X35","إكس 35",2000,2020],[7,"X5","",2000,0],[7,"X55","إكس 55",2000,2020],[7,"X65","",2000,0],[7,"X7","إكس 7",2000,2017],[8,"B70","",2000,2017],[8,"T55","",2000,2020],[8,"T77","",2000,0],[9,"B30","",2000,0],[9,"B50","",2000,0],[10,"1-series","",2000,0],[10,"116","",2000,0],[10,"2-series","",0,2017],[10,"3-series","",2000,2014],[10,"316i","",2000,2014],[10,"320i","",0,2014],[10,"4-series","",2000,2014],[10,"5","",0,2017],[10,"5-series","",2000,2017],[10,"520i","",2000,2014],[10,"6-series","",0,2017],[10,"7","",0,2017],[10,"7-series","",0,2017],[10,"B6","",0,2017],[10,"B7","",0,2017],[10,"M3","إم 3",0,2017],[10,"M4","",0,2017],[10,"M5","",0,2017],[10,"M6","",0,2017],[10,"X1","",2000,2014],[10,"X3","",2000,2014],[10,"X4","",2000,2017],[10,"X5","",2000,2017],[10,"X6","",2000,2017],[10,"X7","إكس 7",2000,2017],[11,"Cross","كروس",2000,0],[11,"FRV","",2000,0],[11,"FSV","",2000,0],[11,"Galena","جالينا",2000,0],[11,"H530","",2000,0],[11,"S30","",2000,0],[11,"V3","",2000,2020],[11,"V5","",2000,0],[11,"V6","",2000,0],[12,"05","",2000,2020],[12,"3","",2000,2020],[12,"5","",2000,0],[12,"6","",2000,2020],[12,"Atto 2","",2000,2020],[12,"Champion","شامبيون",2000,2020],[12,"E2","",2000,2020],[12,"e6","",2000,2017],[12,"F3","إف 3",2000,0],[12,"F5 Suri","",2000,0],[12,"Flyer","فلاير",2000,0],[12,"G3","",2000,0],[12,"G3R","",2000,0],[12,"L3","",2000,0],[12,"M6","",2000,0],[12,"Plus","بلس",2000,2020],[12,"PLUS EV","بلس كهربائية",0,2017],[12,"Pro","",2000,0],[12,"Qin Plus","تشين بلس",2000,0],[12,"S5","إس 5",2000,0],[12,"Seagull","سيجال",2000,0],[12,"Seal 05","",2020,2020],[12,"Song","سونج",2000,2020],[12,"Song L","سونج L",2000,2020],[12,"Surf","سيرف",2000,0],[12,"Tang","تانج",2000,2020],[12,"Tang EV","تانج كهربائية",0,2020],[12,"Tang L","تانج L",2000,2020],[12,"Up","",0,2020],[12,"Yuan","يوان",2000,0],[12,"Yuan Up","يوان أب",2000,0],[13,"Benni","بيني",2000,0],[14,"Plus","بلس",2000,2017],[14,"PLUS","بلس",2000,0],[14,"V7","",2000,0],[15,"A500","",2000,0],[15,"Alsvin","ألسفين",2000,0],[15,"Benni","بيني",2000,0],[15,"CS15","",2000,0],[15,"CS35","",2000,2020],[15,"CS55","",2000,2020],[15,"Eado","إيدو",2000,2020],[15,"Plus","بلس",2000,2020],[15,"Plus 1.6","",2000,2020],[15,"Q05","",2000,2020],[15,"Q35","",2000,0],[15,"UNI-V","يوني في",2000,0],[15,"Uni-V","يوني في",0,2020],[15,"V7","",2000,0],[16,"/ M50s","",2000,0],[16,"M50","",2000,0],[16,"M50s","",2000,0],[16,"Q25","",2000,0],[16,"Q35","",2000,0],[17,"2 Pro","",2000,0],[17,"2 Pro GLS","",2000,0],[17,"3X","",2000,0],[17,"4 Pro","",2000,2020],[17,"4 pro","",2000,0],[17,"5","",2000,2020],[17,"7 (pro)","",2000,0],[17,"7 Pro","",2000,2020],[17,"7 pro max","",2000,2020],[17,"8 Pro","",2000,2017],[17,"8 pro max","",2000,0],[17,"8 Pro Max","",2000,2017],[17,"A15","",2000,0],[17,"A3","",2000,0],[17,"Arrizo 5","",2000,2020],[17,"Arrizo 6","",2000,0],[17,"Arrizo 8","",2000,2017],[17,"Destiny","ديستني",2000,0],[17,"E5","",2000,0],[17,"Envy","إنفي",2000,0],[17,"eQ5","",2000,2017],[17,"EQ7","",2000,2020],[17,"K60","",2000,0],[17,"QQ","",2000,0],[17,"Tiggo","تيجو",2000,0],[17,"Tiggo 2","",2000,0],[17,"Tiggo 3","",2000,0],[17,"Tiggo 4","تيجو 4",2000,2020],[17,"Tiggo 5","",2000,0],[17,"Tiggo 6","",2000,0],[17,"Tiggo 7","تيجو 7",2000,2020],[17,"Tiggo 8","تيجو 8",2000,2020],[17,"Tiggo 9","",2000,2020],[17,"X70","إكس 70",2000,2017],[17,"X70 Plus","",2000,0],[17,"X95","",2000,2017],[18,"Aveo","أفيو",2000,0],[18,"Blazer","بليزر",2000,0],[18,"Captiva","كابتيفا",2000,2020],[18,"Cruze","كروز",2000,0],[18,"Enjoy","إنچوي",2000,0],[18,"Equinox","إكوينوكس",2000,2020],[18,"EUV","",2000,0],[18,"Lanos","لانوس",2000,0],[18,"Malibu","ماليبو",2000,2020],[18,"Optra","أوبترا",2000,2020],[18,"Orlando","أورلاندو",2000,0],[18,"Sonic","سونيك",2000,0],[18,"Spark","سبارك",2000,0],[18,"Tahoe","تاهو",2000,0],[18,"Tavera","تافيرا",2000,0],[18,"Tracker","تراكر",2000,0],[18,"Traverse","ترافيرس",2000,0],[18,"Trax","تراكس",2000,0],[18,"Vitara","فيتارا",2000,0],[19,"and Country","أند كانتري",2000,0],[19,"Cruiser","كروزر",2000,0],[19,"Neon","نيون",2000,0],[19,"Pacifica","باسيفيكا",2000,0],[19,"Sebring","سيبرينج",2000,0],[20,"Aircross","إيركروس",2000,2017],[20,"Berlingo","بيرلينجو",2000,0],[20,"C3","سي 3",2000,0],[20,"C4","سي 4",2000,2017],[20,"C4X","",2000,2017],[20,"C5","سي 5",2000,2020],[20,"C5 X","",2000,0],[20,"DS5","",2000,2020],[20,"DS7","",2000,2017],[20,"E-Tense","إي تينس",2000,0],[20,"Elysee","إليزيه",2000,0],[20,"Picasso","بيكاسو",2000,2020],[20,"Xsara","إكسارا",2000,0],[21,"Born","بورن",2000,0],[21,"Leon","ليون",2000,0],[22,"Duster","داستر",2000,0],[22,"Logan","لوجان",2000,0],[23,"Cielo","سيلو",2000,0],[23,"Gentra","جينترا",2000,0],[23,"Kalos","كالوس",2000,0],[23,"Lacetti","لاسيتي",2000,0],[23,"Lanos","لانوس",2000,0],[23,"Matiz","ماتيز",2000,0],[23,"Nubira","نوبيرا",2000,0],[24,"Long","لونج",2000,0],[24,"Materia","ماتيريا",2000,0],[24,"Sirion","سيريون",2000,0],[24,"Terios","تيريوس",2000,0],[25,"Yuehu","يوهو",2000,0],[26,"G318","",2000,2020],[26,"S05","",2000,2020],[27,"330","",2000,0],[27,"330S","",2000,0],[27,"560","",2000,0],[27,"580","",2000,0],[27,"600","",2000,0],[27,"E5","",2000,2017],[27,"E5 Plus","",2000,2020],[27,"Glory","جلوري",2000,0],[27,"K07","",2000,0],[28,"Dart","دارت",2000,0],[28,"Neon","نيون",2000,0],[28,"Nitro","نيترو",2000,0],[29,"\" 007 \"","",0,2020],[29,"A30","",2000,2020],[29,"Aeolus","إيولوس",2000,2017],[29,"Box","",2000,2020],[29,"E 70 pro","",2000,0],[29,"e2","",2000,0],[29,"Huge","هيوج",2000,2020],[29,"L7","",2000,2020],[29,"Max","",2000,2020],[29,"S30","",2000,0],[29,"Shine","شاين",2000,2020],[29,"T5 Evo","",0,2020],[30,"70 pro","",0,2020],[30,"E2","",0,2020],[31,"Crossback","كروس باك",2000,2017],[31,"DS7","",2000,2017],[32,"B30","",2000,0],[32,"B50","",2000,0],[32,"D60","",2000,0],[32,"N5","",2000,0],[32,"S80","",2000,0],[32,"V5","",2000,0],[32,"Vita","فيتا",2000,0],[32,"X40","",2000,0],[33,"500X","",2000,2020],[33,"Bravo","برافو",2000,0],[33,"Doblo","دوبلو",2000,0],[33,"Linea","لينيا",2000,0],[33,"Marea","ماريا",2000,0],[33,"Palio","باليو",2000,0],[33,"Panda","باندا",2000,0],[33,"Punto","بونتو",2000,0],[33,"Siena","سيينا",2000,0],[33,"Tempra","تمبرا",2000,0],[33,"Tipo","تيبو",2000,2020],[33,"UNO","",2000,0],[34,"B-Max","بي ماكس",2000,0],[34,"C-Max","سي ماكس",2000,2017],[34,"Escape","إسكيب",2000,2017],[34,"Escort","إسكورت",2000,0],[34,"Fiesta","فييستا",2000,0],[34,"Focus","فوكس",2000,2017],[34,"Fusion","فيوجن",2000,2017],[34,"Kuga","كوجا",2000,2017],[34,"Sport Trac","سبورت تراك",2000,0],[35,"S7 EV","",2000,2020],[35,"T5 Evo","",2000,0],[35,"T5 EVO","",0,2020],[36,"AION Y","أيون Y",2000,0],[36,"Aion Y","أيون Y",0,2017],[36,"Emkoo","إمكو",2000,2020],[36,"Empow","إمبو",2000,2020],[36,"GN6","",2000,0],[36,"GS3","",2000,2020],[36,"GS4","",2000,2020],[36,"GS5","",2000,0],[36,"GS7","",2000,0],[36,"GS8","",2000,2017],[36,"MAX","",2000,0],[36,"Max","",0,2020],[37,"7","",2000,0],[37,"Azkarra","أزكارا",2000,0],[37,"C","",2000,2020],[37,"Cityray","سيتي راي",2000,2017],[37,"CK","",2000,0],[37,"Coolray","كولراي",2000,2020],[37,"EX2","",2000,0],[37,"EX5","",2000,2020],[37,"EX7","",2000,0],[37,"GS","",2000,0],[37,"GX3","",2000,0],[37,"GX3 Pro","",2000,0],[37,"GX7","",2000,0],[37,"Imperial","إمبريال",2000,0],[37,"MK","",2000,0],[37,"Panda","باندا",2000,0],[37,"Starray","ستار راي",2000,2020],[37,"SX7","",2000,0],[37,"Tugella","تجيلا",2000,0],[37,"X7","إكس 7",2000,0],[37,"Yuanjin","يوانجين",2000,0],[38,"Denali","دينالي",2000,0],[38,"Envoy","إنفوي",2000,0],[40,"C30","",2000,0],[40,"Florid","فلوريد",2000,0],[40,"Hover","هافر",2000,0],[40,"Hover 5","",2000,0],[40,"Peri","بيري",2000,0],[41,"H6","إتش 6",2000,0],[42,"Lobo","لوبو",2000,0],[42,"Plus","بلس",2000,0],[43,"3 Sedan","",2000,0],[43,"Family","فاميلي",2000,0],[43,"M3","إم 3",2000,0],[43,"S5","إس 5",2000,0],[44,"H6","إتش 6",2000,2017],[44,"Haval Jolion","هاڤال جوليون",2000,2017],[44,"Jolion","جوليون",2000,2020],[45,"A25","",2000,0],[46,"Accord","أكورد",2000,0],[46,"City","سيتي",2000,0],[46,"Civic","سيفيك",2000,2020],[46,"CR-V","",0,2017],[46,"E: NS1","",2000,0],[46,"E:NP1","",2000,2020],[46,"E:NS1","",0,2020],[46,"Element","إليمنت",2000,0],[46,"Elysion","إليسيون",2000,0],[46,"HR-V","",2000,2017],[46,"MDX","",2000,0],[46,"Shuttle","شاتل",2000,0],[46,"Vezel","فيزل",2000,0],[46,"ZR-V","",2000,2017],[47,"HS3","",2000,2020],[48,"Pronto","برونتو",2000,0],[49,"H2","",2000,2017],[50,"Z03","",2000,0],[51,"2.0 CRDI","",2000,0],[51,"Accent","أكسنت",2000,0],[51,"Avante","أفانتي",2000,2020],[51,"Bayon","بايون",2000,0],[51,"CN7","",2000,2017],[51,"Creta","كريتا",2000,2020],[51,"Custin","كاستن",2000,0],[51,"Elantra","إلانترا",2000,2020],[51,"Electric","كهربائية",0,2020],[51,"Excel","إكسيل",2000,0],[51,"Fastback","فاستباك",2000,2020],[51,"Fe","",2000,2014],[51,"Fe Hybrid","إف إي هايبرد",2000,0],[51,"Fe Luxury","إف إي لوكشري",2000,0],[51,"Fe Sport","إف إي سبورت",2000,0],[51,"Fe XL","إف إي XL",2000,0],[51,"Getz","جيتز",2000,0],[51,"H-1","",2000,0],[51,"HD","",2000,0],[51,"Hybrid","هايبرد",2000,2020],[51,"i10","i10",2000,0],[51,"i20","i20",2000,0],[51,"i30","i30",2000,0],[51,"i35","",2000,0],[51,"ix20","",2000,0],[51,"ix25","",2000,0],[51,"ix35","",2000,2020],[51,"ix55","",2000,0],[51,"Kauai","كاواي",2000,2017],[51,"Kona","كونا",2000,2020],[51,"Lavita","لافيتا",2000,0],[51,"Matrix","ماتريكس",2000,0],[51,"Maxcruz","ماكس كروز",2000,0],[51,"Palisade","باليسيد",2000,0],[51,"Santa Fe","سانتا فيه",2000,2017],[51,"Solaris","سولاريس",2000,0],[51,"Sonata","سوناتا",2000,0],[51,"TL","",2000,0],[51,"Tucson","توسان",2000,2017],[51,"Veloster","فيلوستر",2000,0],[51,"Venue","فيو",2000,0],[51,"Verna","فيرنا",2000,0],[51,"Wagon","واجون",2000,0],[52,"JX","",2000,0],[53,"B15","",2000,0],[53,"HFC","",2000,0],[53,"J4","",2000,0],[53,"J5","",2000,0],[53,"J6","",2000,0],[53,"J7","",2000,2020],[53,"JAC 4","",2000,0],[53,"JS2","",2000,0],[53,"JS3","",2000,2020],[53,"JS4","",2000,2020],[53,"JS6","",2000,2020],[53,"JS8","",2000,2017],[53,"Rein","راين",2000,0],[53,"S2","",2000,0],[53,"S3","",2000,0],[53,"S4","",2000,0],[53,"S5","إس 5",2000,0],[53,"S7","",2000,0],[53,"SEI 2","",2000,0],[54,"J7","",2000,0],[55,"E-Type","إي تايب",0,2017],[55,"F-Type","إف تايب",0,2017],[55,"Mark 2","",0,2017],[55,"S-Type","إس تايب",0,2017],[55,"X-Type","إكس تايب",0,2017],[55,"XF","",2000,0],[56,"Cherokee","شيروكي",2000,2014],[56,"Liberty","ليبرتي",2000,0],[57,"Dashing","داشينج",2000,2017],[57,"Plus","بلس",2000,2017],[57,"T1","",2000,2017],[57,"T2","",2000,2017],[57,"X70","إكس 70",2000,2020],[57,"X70 FL","",2000,2020],[57,"X90","إكس 90",2000,2020],[57,"X95","",2000,2020],[58,"S350","",2000,0],[58,"X2","",2000,0],[59,"A380","",2000,0],[60,"E5","",2000,2020],[60,"Pro EV","برو كهربائية",2000,0],[60,"X3","",2000,0],[60,"X3 Pro","",2000,2020],[60,"X7","إكس 7",2000,2020],[61,"K50","",2000,0],[62,"206","",2000,0],[62,"H3","",2000,0],[62,"S3","",2000,0],[63,"EVX","",2000,2017],[64,"Actyon","أكتيون",2000,0],[64,"EVX","",2000,2017],[65,"Borrego","بوريجو",2000,0],[65,"Carens","كارينز",2000,2020],[65,"Carnival","كارنيفال",2000,2017],[65,"Cee'd","",2000,0],[65,"Cerato","سيراتو",2000,2020],[65,"E-Niro","إي نيرو",2000,0],[65,"EV3","",2000,2020],[65,"EV5","",2000,2020],[65,"EV6","",2000,2020],[65,"EV9","",2000,2017],[65,"Forte","فورتي",2000,0],[65,"K3","",2000,2017],[65,"K4","",2000,2020],[65,"K5","",2000,2020],[65,"K8","",2000,0],[65,"Niro","نيرو",2000,2017],[65,"Optima","أوبتيما",2000,0],[65,"Pegas","بيجاس",2000,0],[65,"Picanto","بيكانتو",2000,0],[65,"Pride","برايد",2000,0],[65,"R","",2000,2017],[65,"Ray","",2000,0],[65,"Rio","ريو",2000,0],[65,"Sedona","سيدونا",2000,0],[65,"Seltos","سيلتوس",0,2017],[65,"Sephia","سيفيا",2000,0],[65,"Shuma","شوما",2000,0],[65,"SONET","سونيت",2000,0],[65,"Sorento","سورينتو",2000,2014],[65,"Soul","سول",2000,2020],[65,"Spectra","سبيكترا",2000,0],[65,"Sportswagon","سبورتس واجون",2000,0],[65,"Xceed","إكسيد",2000,0],[65,"XCeed","إكس سيد",2000,2017],[66,"Granta","جرانتا",2000,0],[66,"Largus","لارجوس",2000,0],[67,"Rover","روفر",0,2017],[67,"Rover Velar","روفر فيلار",2000,2017],[68,"Fashion","فاشون",2000,0],[69,"GS","",2000,0],[70,"620","",2000,0],[70,"X50","",2000,0],[71,"Nautilus","نوتيلوس",2000,0],[72,"V7","",2000,0],[73,"02 '","",2000,0],[73,"2","",0,2020],[74,"Scorpio","سكوربيو",2000,0],[75,"800","",2000,0],[75,"Dzire","ديزاير",2000,0],[75,"Vitara","فيتارا",2000,0],[76,"Ciaz","سياز",2000,0],[76,"Dzire","ديزاير",2000,0],[76,"Ertiga","إرتيجا",2000,0],[76,"SX4","",2000,0],[77,"121","",2000,0],[77,"3","",2000,0],[77,"323","",2000,0],[77,"CX-3","",2000,0],[77,"CX-9","",2000,0],[78,"250 AMG","",2000,2020],[78,"A-Class","إيه كلاس",2000,2017],[78,"AMG","",0,2017],[78,"B-Class","بي كلاس",2000,2017],[78,"C 180","",2000,2014],[78,"C 200","",2000,2017],[78,"C 240","",2000,2017],[78,"C-Class","سي كلاس",2000,2014],[78,"Citan","سيتان",0,2017],[78,"CLA","",2000,0],[78,"Class","كلاس",0,2017],[78,"E-Class","إي كلاس",2000,2014],[78,"EQA","",0,2017],[78,"G-Class","جي كلاس",0,2017],[78,"Limo","ليمو",0,2017],[78,"McLaren","ماكلارين",0,2017],[78,"Metris","ميترس",0,2017],[78,"R-Class","آر كلاس",0,2017],[78,"S-Class","إس كلاس",0,2017],[78,"Sprinter","سبرينتر",0,2017],[78,"V-Class","في كلاس",0,2017],[78,"Valente","فالنتي",0,2017],[78,"Vaneo","فانيو",0,2017],[78,"Viano","فيانو",0,2017],[78,"Vito","فيتو",0,2017],[78,"W123","",0,2017],[78,"W124","",0,2017],[79,"350","",2000,0],[79,"360","",2000,0],[79,"4","",2000,0],[79,"4 EV","",0,2020],[79,"5","",2000,0],[79,"750","",2000,0],[79,"EV","",2000,2017],[79,"G50 Plus","",0,2020],[79,"GS","",2000,0],[79,"GT","",2000,2020],[79,"HS","",2000,2017],[79,"MG 3","",2000,0],[79,"MG 5","",2000,2020],[79,"MG 6","",2000,2017],[79,"MG 7","",2000,0],[79,"MG4","",0,2020],[79,"One","",2000,2017],[79,"Plus","بلس",2000,0],[79,"RX5","",2000,2017],[79,"RX8","",2000,0],[79,"RX9","",2000,2020],[79,"ZS","",2000,2020],[79,"ZS EV","ZS كهربائية",2000,2020],[79,"ZX","",2000,0],[82,"ASX","",2000,0],[82,"Attrage","أتريدج",2000,0],[82,"Cross","كروس",2000,2017],[82,"Eclipse","إكليبس",2000,2020],[82,"Grandis","جرانديس",2000,0],[82,"Lancer","لانسر",2000,0],[82,"Mirage","ميراج",2000,0],[82,"Nativa","ناتيفا",2000,0],[82,"Pajero","باجيرو",2000,2017],[82,"PHEV","هايبرد شحن",2000,0],[83,"EL6","",2000,0],[83,"ES8","",2000,0],[84,"Armada","أرمادا",2000,2017],[84,"Bassara","باسارا",2000,0],[84,"Bluebird","بلو بيرد",2000,0],[84,"Geniss","جينيس",2000,0],[84,"Juke","جوك",2000,2020],[84,"Kicks","كيكس",2000,2020],[84,"Lafesta","لافيستا",2000,0],[84,"Livina","ليفينا",2000,0],[84,"N7","",2000,2020],[84,"Patrol","باترول",2000,2017],[84,"Qashqai","قشقاي",2000,0],[84,"Sentra","سنترا",2000,2020],[84,"Serena","سيرينا",2000,0],[84,"Sunny","صني",2000,2020],[84,"Tida","تيدا",2000,0],[84,"Tiida","تيدا",2000,0],[84,"Versa","فيرسا",2000,0],[84,"X-Trail","اكس تريال / اكس تريل",2000,2014],[85,"Antara","أنتارا",2000,0],[85,"Astra","أسترا",2000,2017],[85,"Corsa","كورسا",2000,0],[85,"Frontera","فرونتيرا",2000,0],[85,"Insignia","إنسيجنيا",2000,2017],[85,"Meriva","ميريفا",2000,0],[85,"Mokka","موكا",2000,2017],[85,"Vectra","فيكترا",2000,0],[85,"X","",2000,2017],[86,"2008","2008",2000,2017],[86,"206","",2000,0],[86,"208","208",2000,0],[86,"3008","3008",2000,2017],[86,"301","301",2000,0],[86,"307","",2000,0],[86,"308","308",2000,0],[86,"405","",2000,0],[86,"406","",2000,0],[86,"407","",2000,0],[86,"408","",2000,2017],[86,"5008","5008",2000,2017],[86,"508","",2000,2017],[86,"508 SW","",2000,0],[86,"Partner","بارتنر",2000,0],[87,"Exora","إكسورا",2000,0],[87,"Gen-2","",2000,0],[87,"Persona","بيرسونا",2000,0],[87,"Preve","بريفي",2000,0],[87,"Saga","ساجا",2000,0],[87,"Waja","واجا",2000,0],[87,"Wira","ويرا",2000,0],[88,"Austral","أسترال",0,2020],[88,"Austrial","أوستريال",2000,0],[88,"Captur","كابتشر",2000,0],[88,"Clio","كليو",2000,0],[88,"Confort","كونفورت",2000,0],[88,"Duster","داستر",2000,2017],[88,"E-Tech Hybrid","إي تك هايبرد",0,2020],[88,"Fluence","فلوانس",2000,0],[88,"Kadjar","كادجار",2000,2020],[88,"kardian","كارديان",2000,0],[88,"Kardian","كارديان",0,2020],[88,"Laguna","لاجونا",2000,0],[88,"Lodgy","لودجي",2000,2020],[88,"Logan","لوجان",2000,0],[88,"Scala","سكالا",2000,0],[88,"Scenic","سينيك",2000,0],[88,"Taliant","تاليانت",2000,2020],[89,"9-3X","",2000,0],[90,"Astra","أسترا",2000,0],[91,"Altea","ألتيا",2000,0],[91,"Altea XL","ألتيا XL",2000,0],[91,"Arona","أرونا",2000,2017],[91,"Ateca","أتيكا",2000,2017],[91,"Ibiza","إيبيزا",2000,0],[91,"Leon","ليون",2000,0],[91,"Tarraco","تاراكو",2000,2017],[91,"Toledo","توليدو",2000,0],[92,"X30","",2000,0],[93,"SCEO","إس سي إي أو",2000,0],[94,"Enyaq","إنياق",2000,0],[94,"Fabia","فابيا",2000,0],[94,"Felicia","فيليشيا",2000,0],[94,"Kamiq","كاميك",2000,2017],[94,"Karoq","كاروك",2000,2017],[94,"Kodiaq","كودياك",2000,2017],[94,"Octavia","أوكتافيا",2000,2014],[94,"Rapid","رابيد",2000,2014],[94,"Scala","سكالا",2000,0],[94,"Station (Combi)","",2000,0],[94,"Superb","سوبريـب",2000,2017],[94,"Yeti","ييتي",2000,0],[95,"#1","",2000,2020],[96,"A5","",2000,0],[96,"DX3","",2000,0],[96,"DX5","",2000,0],[96,"DX7","",2000,2020],[96,"DX8","",2000,0],[96,"DX8S","",2000,2020],[96,"S05","",2000,2020],[96,"S06","",2000,2017],[96,"S07","",2000,2017],[96,"S09","",2000,2017],[96,"V3","",2000,0],[96,"V5","",2000,0],[97,"A113","",2000,0],[97,"A213","",2000,0],[97,"A516","",2000,0],[97,"A620","",2000,0],[97,"Envy","إنفي",2000,0],[97,"M11","",2000,0],[97,"M12","",2000,0],[97,"Tiggo","تيجو",2000,0],[98,"Tivoli","تيفولي",2000,0],[98,"Torres","توريس",2000,2017],[98,"Turismo","توريزمو",2000,0],[98,"XLV","",2000,0],[99,"Crosstrek","كروستريك",2000,2017],[99,"Forester","فورستر",2000,0],[99,"Impreza","إمبريزا",2000,0],[99,"Legacy","ليجاسي",2000,0],[99,"XV","",2000,2020],[100,"Alto","ألتو",2000,0],[100,"Baleno","بالينو",2000,0],[100,"Celerio","سيليريو",2000,0],[100,"Ciaz","سياز",2000,0],[100,"Dzire","ديزاير",2000,0],[100,"Ertiga","إرتيجا",2000,2020],[100,"Fronx","فرونكس",2000,0],[100,"Liana","ليانا",2000,0],[100,"Maruti","ماروتي",2000,0],[100,"Presso","بريسو",2000,0],[100,"Swift","سويفت",2000,0],[100,"SX4","",2000,0],[100,"Vitara","فيتارا",2000,2017],[101,"Model 3","",2000,0],[101,"Model S","موديل إس",2000,0],[101,"X","",2000,0],[101,"Y","",2000,2017],[102,"Admiral","أدميرال",2000,0],[103,"Auris","أوريس",2000,0],[103,"Avanza","أفانزا",2000,2017],[103,"Avensis","أفنسيس",2000,0],[103,"Belta","بيلتا",2000,0],[103,"bZ3X","",0,2020],[103,"C-HR","",2000,2017],[103,"Camry","كامري",2000,2017],[103,"Corolla","كورولا",2000,2017],[103,"Cross","كروس",2000,0],[103,"Cruiser","كروزر",2000,2017],[103,"Echo","إيكو",2000,0],[103,"Matrix","ماتريكس",2000,0],[103,"NAV1","",2000,0],[103,"Picnic","بكنك",2000,0],[103,"Prado","برادو",2000,2017],[103,"Prius","بريوس",2000,0],[103,"Rumion","روميون",2000,0],[103,"Rush","راش",2000,2020],[103,"Sequoia","سيكويا",2000,0],[103,"Veloz","فيلوز",2000,2017],[103,"Yaris","ياريس",2000,0],[104,"Life","لايف",2000,0],[106,"U70 pro","",2000,0],[106,"U70 Pro","",0,2020],[107,"Bora","بورا",2000,0],[107,"Caddy","كادي",2000,0],[107,"CC","",2000,0],[107,"eHybrid","هايبرد",2000,2017],[107,"Golf","جولف",2000,0],[107,"Golf 5","",2000,0],[107,"ID.4","",0,2017],[107,"ID.6","",2000,2017],[107,"ID4","",2000,0],[107,"ID6","",2000,0],[107,"Jetta","جيتا",2000,2017],[107,"Lavida","لافيدا",2000,2017],[107,"Parati","باراتي",2000,0],[107,"Passat","باسات",2000,2014],[107,"Pointer","بوينتر",2000,0],[107,"Polo","بولو",2000,0],[107,"Suran","سوران",2000,0],[107,"Taos","تاوس",2000,2017],[107,"Tayron","تايرون",2000,2017],[107,"Tiguan","تيجوان",2000,2014],[107,"Touran","توران",2000,2017],[108,"C30","",2000,0],[108,"EX30","",2000,2017],[108,"S40","",2000,2014],[108,"S60","",0,2014],[108,"S80","",2000,2017],[108,"S90","",0,2017],[108,"V60","",2000,2017],[108,"XC40","",2000,2017],[108,"XC60","",2000,2017],[108,"XC90","",2000,2017],[109,"G6","",2000,2017],[109,"G9","",2000,2020],[109,"M03","",2000,2017],[109,"P7+","",2000,2020],[109,"X9","",2000,2020],[110,"001","",2000,0],[110,"1","",0,2020],[110,"7X","",2000,0],[110,"7x","",0,2020],[111,"SR7","",2000,0],[111,"T500","",2000,0],[111,"T600","",2000,0],[111,"X5","",2000,0],[111,"Z300","",2000,0],[112,"Ark C3","",2000,0]]};
+
+  /* الموديلات اللي مش في القايمة: مسموح بالكتابة اليدوية مع تنبيه (قرار العميل) */
+  var ALLOW_NOT_FOUND = true;      // ← اتغيّر لـ false لو عايز تمنع الإرسال خالص
+
+  function nz(s){
+    return (s == null ? '' : String(s))
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\u0624/g, '\u0648')
+      .replace(/\u0626/g, '\u064A')
+      .replace(/[\u0660-\u0669]/g, function(d){ return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function(d){ return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/[^0-9a-zA-Z\u0600-\u06FF]+/g, ' ')
+      .trim().toLowerCase();
+  }
+
+  var B = CAR.b, M = CAR.m;
+  var byBrand = {};
+  for (var i = 0; i < M.length; i++){
+    (byBrand[M[i][0]] = byBrand[M[i][0]] || []).push(M[i]);
+  }
+  var BKEY = B.map(function(x){ return nz(x[0]) + ' | ' + nz(x[1]); });
+  var MKEY = {};
+  for (var bi in byBrand){
+    MKEY[bi] = byBrand[bi].map(function(r){ return nz(r[1]) + ' | ' + nz(r[2]); });
+  }
+
+  var brandIdx = -1, modelRow = null, notFound = false;
+
+  var bs = document.getElementById('brandSearch');
+  var bl = document.getElementById('brandList');
+  var bch = document.getElementById('brand-chosen');
+  var ms = document.getElementById('modelSearch');
+  var ml = document.getElementById('modelList');
+  var mch = document.getElementById('model-chosen');
+  var mField = document.getElementById('modelField');
+  var mFree = document.getElementById('modelFree');
+  var mFreeWrap = document.getElementById('modelFreeWrap');
+  var mWarn = document.getElementById('model-warn');
+  var hidden = document.getElementById('model');
+  var year = document.getElementById('year');
+  var yearErr = document.getElementById('year-err');
+
+  function el(tag, cls, txt){ var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function show(list){ list.hidden = false; }
+  function hide(list){ list.hidden = true; }
+
+  function brandRow(i){
+    var r = el('div', 'prow');
+    r.setAttribute('role', 'option');
+    r.dataset.i = i;
+    r.appendChild(el('span', 'ar', B[i][1] || B[i][0]));
+    r.appendChild(el('span', 'la', B[i][0]));
+    return r;
+  }
+
+  function renderBrands(){
+    var q = nz(bs.value);
+    var out = [], i;
+    if (!q){
+      for (i = 0; i < B.length; i++) out.push(i);
+    } else {
+      for (i = 0; i < B.length; i++) if (BKEY[i].indexOf(q) >= 0) out.push(i);
+    }
+    bl.textContent = '';
+    out.slice(0, 40).forEach(function(i){ bl.appendChild(brandRow(i)); });
+    if (!out.length){
+      var none = el('div', 'prow');
+      none.appendChild(el('span', 'ar', 'مفيش ماركة بالاسم ده'));
+      bl.appendChild(none);
+    }
+    show(bl);
+  }
+
+  function modelRowEl(row, extra){
+    var r = el('div', 'prow' + (extra ? ' ' + extra : ''));
+    r.setAttribute('role', 'option');
+    r.dataset.m = row ? row[1] : '';
+    r.appendChild(el('span', 'ar', row ? (row[2] || row[1]) : 'الموديل مش في القايمة — اكتبه بنفسك'));
+    if (row && row[2]) r.appendChild(el('span', 'la', row[1]));
+    if (row){
+      var y = minYear(row);
+      if (y) r.appendChild(el('span', 'yrs', 'من ' + y));
+    }
+    return r;
+  }
+
+  function svcKey(){
+    var c = document.querySelector('input[name="service"]:checked');
+    if (!c) return null;
+    return c.value.indexOf('كومفورت') >= 0 ? 4 : 3;   /* index of the year in a model row: 0 brand, 1 latin, 2 arabic, 3 uberX, 4 comfort */
+  }
+
+  function minYear(row){
+    var k = svcKey();
+    if (!row || k == null) return 0;
+    return row[k] || 0;
+  }
+
+  function renderModels(){
+    var rows = byBrand[brandIdx] || [];
+    var q = nz(ms.value);
+    var keys = MKEY[brandIdx] || [];
+    ml.textContent = '';
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++){
+      if (q && keys[i].indexOf(q) < 0) continue;
+      ml.appendChild(modelRowEl(rows[i]));
+      if (++shown >= 40) break;
+    }
+    if (ALLOW_NOT_FOUND) ml.appendChild(modelRowEl(null, 'more'));
+    show(ml);
+  }
+
+  function pickBrand(i){
+    brandIdx = i;
+    bs.value = B[i][1] ? (B[i][1] + '  ' + B[i][0]) : B[i][0];
+    bch.hidden = true;
+    hide(bl);
+    mField.hidden = false;
+    ms.value = '';
+    renderModels();
+    ms.focus();
+  }
+
+  function pickModel(row){
+    modelRow = row;
+    notFound = false;
+    mFreeWrap.hidden = true;
+    mWarn.hidden = true;
+    ms.value = row[2] ? (row[2] + '  ' + row[1]) : row[1];
+    mch.hidden = true;
+    hide(ml);
+    hidden.value = (B[brandIdx][1] ? B[brandIdx][1].split(' / ')[0] : B[brandIdx][0]) + ' ' + row[1];
+    syncYear();
+  }
+
+  function pickNotFound(){
+    modelRow = null;
+    notFound = true;
+    hide(ml);
+    ms.value = '';
+    mFreeWrap.hidden = false;
+    mFree.focus();
+    hidden.value = '';
+    syncYear();
+  }
+
+  function freeTyped(){
+    var v = mFree.value.trim().replace(/\s+/g, ' ');
+    hidden.value = v ? ((B[brandIdx][1] ? B[brandIdx][1].split(' / ')[0] : B[brandIdx][0]) + ' ' + v) : '';
+    if (v && v.length >= 2){
+      mWarn.textContent = 'الموديل ده مش في قايمة الأوبر، فاتأكد إن اسمه مكتوب صح زي الرخصة بالظبط. لو مش متأكد، اكتبه زي ما هو وهيتراجع في الفرع.';
+      mWarn.hidden = false;
+    } else {
+      mWarn.hidden = true;
+    }
+  }
+
+  function syncYear(){
+    var y = minYear(modelRow);
+    var hint = document.getElementById('year-hint');
+    if (!hint){
+      hint = el('p', 'hint');
+      hint.id = 'year-hint';
+      year.parentNode.appendChild(hint);
+    }
+    if (y){
+      hint.textContent = 'الكشف للموديل ده متاح من سنة ' + y + ' وما بعدها.';
+      hint.hidden = false;
+      year.placeholder = 'من ' + y;
+    } else {
+      hint.hidden = true;
+      year.placeholder = 'مثال: 2019';
+    }
+    if (yearErr && yearErr.textContent) yearErr.textContent = '';
+  }
+
+  /* القفل السنّي: بيتنادى من الفاليديشن بتاع الصفحة */
+  window.carYearError = function(v){
+    var y = minYear(modelRow);
+    if (!y || !v) return '';
+    if (v < y) return 'الموديل اللي اخترته الكشف بتاعه من سنة ' + y + '. راجع سنة الصنع أو اختار موديل تاني.';
+    return '';
+  };
+
+  bs.addEventListener('focus', renderBrands);
+  bs.addEventListener('input', function(){ if (brandIdx >= 0){ brandIdx = -1; modelRow = null; mField.hidden = true; hidden.value = ''; } renderBrands(); });
+  bs.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(bl); });
+  bl.addEventListener('click', function(e){
+    var r = e.target.closest('.prow');
+    if (!r || r.dataset.i == null) return;
+    pickBrand(Number(r.dataset.i));
+  });
+
+  ms.addEventListener('focus', function(){ if (brandIdx >= 0) renderModels(); });
+  ms.addEventListener('input', function(){ if (modelRow){ modelRow = null; hidden.value = ''; } renderModels(); });
+  ms.addEventListener('keydown', function(e){ if (e.key === 'Escape') hide(ml); });
+  ml.addEventListener('click', function(e){
+    var r = e.target.closest('.prow');
+    if (!r) return;
+    if (r.dataset.m) {
+      var rows = byBrand[brandIdx] || [];
+      for (var i = 0; i < rows.length; i++) if (rows[i][1] === r.dataset.m) return pickModel(rows[i]);
+      return;
+    }
+    pickNotFound();
+  });
+  mFree.addEventListener('input', freeTyped);
+  mFree.addEventListener('blur', freeTyped);
+
+  document.querySelectorAll('input[name="service"]').forEach(function(r){
+    r.addEventListener('change', syncYear);
+  });
+
+  document.addEventListener('click', function(e){
+    if (!e.target.closest('#brandSearch') && !e.target.closest('#brandList')) hide(bl);
+    if (!e.target.closest('#modelSearch') && !e.target.closest('#modelList')) hide(ml);
+  });
+})();
+</script>
 </body>
 </html>
+
