@@ -380,7 +380,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   const sendNote = $("sendNote");
   const agree = $("agree");
 
-  const SEND_ENABLED = APPS_SCRIPT_URL.trim().length > 0;
+  const SEND_ENABLED = false; // مقفول مؤقتًا لحد ما سكربت Apps Script يتصلح
   if (SEND_ENABLED) {
     submitBtn.disabled = false;
     submitBtn.removeAttribute("aria-disabled");
@@ -548,3 +548,4 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
 </script>
 </body>
 </html>
+
