@@ -276,6 +276,31 @@
         color:#7A5300;font-size:13.5px;line-height:1.6}
   .warn[hidden]{display:none}
   label.sub{font-size:13.5px;color:#5B6B63;margin-top:10px}
+
+  /* ===== visual pass v2 ===== */
+  :root{--line:rgba(14,27,21,.08);--radius:18px;--bg:#F6F8F7;--muted:#6B7C74}
+  body{font-size:14.5px;line-height:1.75;color:#1B2B24;background:var(--bg)}
+  .wrap{max-width:560px;padding:18px 16px 44px}
+  .card{padding:18px 16px;margin:0 0 12px;border:1px solid rgba(14,27,21,.07);border-radius:18px;
+        box-shadow:0 1px 2px rgba(14,27,21,.04),0 10px 28px -22px rgba(14,27,21,.35)}
+  .card>h2{font-size:15.5px;font-weight:700;letter-spacing:-.1px;margin:0 0 14px;padding-bottom:10px;
+           border-bottom:1px solid rgba(14,27,21,.06)}
+  .field{margin:0 0 14px}
+  .field label{font-size:13px;color:#5F7169;font-weight:600;margin:0 0 6px}
+  input[type=text],input[type=tel],input[type=number],textarea{padding:14px;border-radius:14px;
+    border:1px solid rgba(14,27,21,.12);background:#fff}
+  input:focus,textarea:focus{border-color:var(--green);box-shadow:0 0 0 4px rgba(0,171,79,.12)}
+  .hint{color:var(--muted);font-size:12.5px;margin:6px 2px 0}
+  .brand{background:#fff;border:1px solid rgba(14,27,21,.07);box-shadow:0 1px 2px rgba(14,27,21,.04);
+         padding:11px 18px}
+  .svc .box{border:1px solid rgba(14,27,21,.12);border-radius:14px;padding:15px 8px}
+  button[type=submit]{border-radius:16px;box-shadow:0 12px 26px -16px rgba(0,171,79,.75)}
+  .plist{border-radius:16px;border:1px solid rgba(14,27,21,.08);
+         box-shadow:0 20px 44px -24px rgba(14,27,21,.45),0 2px 8px rgba(14,27,21,.06)}
+  .prow{padding:12px 14px;border-bottom:1px solid rgba(14,27,21,.05)}
+  .prow:hover,.prow:focus{background:#F2FAF5}
+  .prow .ar{font-weight:600}
+  .prow .la{font-size:12px;color:#7A8B83}
 </style>
 </head>
 <body>
@@ -352,6 +377,7 @@
           <div class="plist" id="carList" role="listbox" aria-label="الماركات والموديلات" hidden></div>
         </div>
         <p class="err" id="model-err" role="alert"></p>
+        <p class="warn" id="svcWarn" role="status" hidden></p>
         <div id="modelFreeWrap" hidden>
           <label for="modelFree" class="sub">اكتب الموديل بنفسك</label>
           <input id="modelFree" type="text" inputmode="text" autocomplete="off" placeholder="مثال: Elantra 2019">
@@ -650,6 +676,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
       service: svc ? svc.value : "",
       agree: agree.checked,
       feeAck: $("feeAck") ? $("feeAck").checked : false,
+      listNote: (window.__listNote || ""),
       sent_at: new Date().toISOString(),
       page: location.href
     };
@@ -753,6 +780,20 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     return nz(r[0]) + ' ' + nz(r[1]) + ' ' + nz(r[2]) + ' ' + nz(r[3]) + ' ' + nz(r[6] || '');
   });
   var TOK = KEY.map(function (k) { return k.split(' ').filter(Boolean); });
+  /* موديلات شائعة في مصر تطلع الأول */
+  var POP = {};
+  ['Elantra','Verna','Accent','Avante','Corolla','Sunny','Cerato','Sportage','Tucson','Creta','Rio','Picanto',
+   'Optra','Lanos','Aveo','Passat','Tiguan','Golf','Jetta','Octavia','Duster','Logan','Sandero','Megane','Clio',
+   'Astra','Corsa','Emgrand','Coolray','Jolion','Attrage','Lancer','Xpander','Pajero','Patrol','Hilux','Fortuner',
+   'Prado','Avanza','Swift','Dzire','Alto','Baleno','Ertiga','Accord','Civic','Sorento','Sonata','Azera','Carens',
+   'Trax','Captiva','Cruze','Malibu','Touareg','Tiggo 4','Tiggo 7','Tiggo 8','MG5','MG6','H6','X70','X90','T60','T70','S5'
+  ].forEach(function (m, ix) { POP[m] = ix + 1; });
+  function pen(i) {
+    var r = CAR[i];
+    if (POP[r[2]]) return 0;
+    if (r[3] && /^[A-Za-z][A-Za-z\- ]{3,}$/.test(r[2])) return 1;
+    return 2;
+  }
   /* ترتيب النتايج: اللي بيبدأ بالكلمة اللي كتبها الأول */
   function score(i, toks) {
     var bad = 0, t, j;
@@ -798,6 +839,35 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     return row[k] || 0;
   }
 
+  function svcName() {
+    var c = document.querySelector('input[name="service"]:checked');
+    if (!c) return '';
+    return c.value.indexOf('كومفورت') >= 0 ? 'أوبر كومفورت' : 'أوبر X';
+  }
+
+  function inService(row) {
+    var k = svcIdx();
+    if (!row || k == null) return true;   /* مفيش خدمة متحددة: مفيش فلتر */
+    return (row[k] || 0) > 0;
+  }
+
+  function refreshNote() {
+    var box = document.getElementById('svcWarn');
+    var svc = svcName();
+    var msg = '';
+    if (notFound) {
+      window.__listNote = 'عربية مش في الليستة' + (svc ? ' — ' + svc : '');
+      msg = 'العربية دي مش في ليستة ' + (svc || 'الخدمة اللي تختارها') + '. اتأكد من الموديل أو غيّر الخدمة.';
+    } else if (chosen && !inService(chosen)) {
+      window.__listNote = 'عربية مش في الليستة — ' + (svc || 'الخدمة');
+      msg = 'الموديل ده مش في ليستة ' + svc + '. اتأكد من الموديل أو غيّر الخدمة.';
+    } else {
+      window.__listNote = '';
+    }
+    if (msg) { box.textContent = msg; box.hidden = false; }
+    else { box.hidden = true; }
+  }
+
   function rowEl(row, more) {
     var r = el('div', 'prow' + (more ? ' more' : ''));
     r.setAttribute('role', 'option');
@@ -824,9 +894,11 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
       var k = KEY[i], ok = true;
       for (t = 0; t < toks.length; t++) if (k.indexOf(toks[t]) < 0) { ok = false; break; }
       if (!ok) continue;
+      if (!inService(CAR[i])) continue;
       hits.push({ i: i, s: score(i, toks), len: k.length });
     }
-    hits.sort(function (a, b) { return (a.s - b.s) || (a.len - b.len); });
+    hits.forEach(function (h) { h.p = pen(h.i); h.o = POP[CAR[h.i][2]] || 0; });
+    hits.sort(function (a, b) { return (a.s - b.s) || (a.p - b.p) || (a.o - b.o) || (a.len - b.len); });
     var shown = 0;
     for (i = 0; i < hits.length && shown < 40; i++) {
       list.appendChild(rowEl(CAR[hits[i].i], false));
@@ -852,6 +924,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     list.hidden = true;
     if (modelErr) modelErr.textContent = '';
     syncYear();
+    refreshNote();
   }
 
   function setNotFound() {
@@ -862,6 +935,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     free.focus();
     hidden.value = '';
     syncYear();
+    refreshNote();
   }
 
   function freeTyped() {
@@ -870,6 +944,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     if (v.length >= 2) {
       warn.textContent = 'الموديل ده مش في قايمة الأوبر، فاتأكد إن اسمه مكتوب صح زي الرخصة بالظبط. لو مش متأكد، اكتبه زي ما هو وهيتراجع في الفرع.';
       warn.hidden = false;
+      refreshNote();
     } else {
       warn.hidden = true;
     }
@@ -908,7 +983,13 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   });
   free.addEventListener('input', freeTyped);
   free.addEventListener('blur', freeTyped);
-  document.querySelectorAll('input[name="service"]').forEach(function (r) { r.addEventListener('change', syncYear); });
+  document.querySelectorAll('input[name="service"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      syncYear();
+      refreshNote();
+      if (!list.hidden) render();
+    });
+  });
   document.addEventListener('click', function (e) {
     if (!e.target.closest('#carSearch') && !e.target.closest('#carList')) list.hidden = true;
   });
