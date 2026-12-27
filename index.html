@@ -192,6 +192,13 @@
   }
   .contact p{margin:4px 0 0;font-size:13px;color:var(--muted)}
   #done{display:none}
+  .turn-line{background:var(--green-soft);border:1px solid #CBEBD9;border-radius:12px;padding:12px 14px;margin:14px 0 0;font-size:14px;line-height:1.7;color:#0B4A2B}
+  .remind{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:12px 14px;margin:12px 0 0;font-size:13.5px;line-height:1.75;color:var(--warn)}
+  .remind b{display:block;margin:0 0 3px;color:#6B4400}
+  .branch{margin:16px 0 0;border-top:1px solid var(--line);padding-top:14px}
+  .branch h3{font-size:14px;margin:0 0 6px;color:var(--green-dark);font-weight:700}
+  .branch .addr{font-size:14px;margin:0 0 10px;line-height:1.7}
+  .btn-map{display:block;text-align:center;text-decoration:none;background:var(--green);color:#fff;border-radius:12px;padding:13px;font-weight:700;font-size:15px}
   #done.show{display:block}
   #done .ok-head{
     display:flex;align-items:center;gap:10px;font-weight:700;color:var(--green-dark);
@@ -347,6 +354,26 @@
     </section>
 
   </form>
+
+  <section class="card" id="done" aria-live="polite">
+    <div class="ok-head"><span class="dot">&#10003;</span> تم الإرسال</div>
+
+    <div class="turn-line">أول ما توصل الفرع خد دورك من المشرف.</div>
+
+    <div class="remind">
+      <b>قبل ما تيجي، راجع حاجتين:</b>
+      اقرأ شروط ومعايير الكشف كويس، وتأكد إن موديل عربيتك وسنة صنعها من اللي أوبر بتقبلها.
+    </div>
+
+    <table class="summary" id="sumTable"></table>
+
+    <div class="branch">
+      <h3>عنوان الفرع</h3>
+      <p class="addr">محطة Chill Out – طريق جسر السويس، عند عمر بن الخطاب ومحطة المترو، قسم النزهة، القاهرة</p>
+      <a class="btn-map" href="https://maps.google.com/?cid=16143798574733771710" target="_blank" rel="noopener">افتح المكان على الخريطة</a>
+    </div>
+  </section>
+
 
   <footer>
     <div class="footmarks">
@@ -515,6 +542,42 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     };
   }
 
+  function renderSummary(d) {
+    var rows = [
+      ["الخدمة", d.service],
+      ["الاسم", d.name],
+      ["رقم التليفون", d.phone],
+      ["رقم السيارة", d.plate],
+      ["الماركة/الموديل", d.model],
+      ["سنة الصنع", d.year]
+    ];
+    $("sumTable").innerHTML = rows.map(function (r) {
+      return "<tr><th>" + r[0] + "</th><td>" + String(r[1] || "").replace(/[<>&]/g, "") + "</td></tr>";
+    }).join("");
+  }
+
+  function postBooking(data) {
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
+    return fetch(APPS_SCRIPT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(data),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      if (!r.ok) return { ok: false, why: "http" };
+      return r.text().then(function (t) {
+        var body = null;
+        try { body = JSON.parse(t); } catch (e) { body = null; }
+        if (!body) return { ok: false, why: "unreadable" };
+        if (body.ok !== true) return { ok: false, why: "rejected" };
+        return { ok: true, row: body.row };
+      });
+    }).catch(function (err) {
+      return { ok: false, why: (err && err.name === "AbortError") ? "timeout" : "network" };
+    }).then(function (r) { if (timer) clearTimeout(timer); return r; });
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!SEND_ENABLED) return;
@@ -529,23 +592,26 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
 
     submitBtn.disabled = true;
     submitBtn.textContent = "جاري الإرسال…";
-    try {
-      await fetch(APPS_SCRIPT_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(buildData())
-      });
-      sendNote.textContent = "تم إرسال بياناتك ✓ هنكلمك لتأكيد ميعاد الكشف.";
-      submitBtn.textContent = "تم الإرسال ✓";
-    } catch (err) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = "إرسال البيانات";
-      sendNote.textContent = "معلش، الإرسال ماحصلش. جرّب تاني.";
+
+    var data = buildData();
+    var res = await postBooking(data);
+
+    if (res.ok) {
+      renderSummary(data);
+      form.style.display = "none";
+      var donePanel = $("done");
+      donePanel.classList.add("show");
+      donePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
+
+    submitBtn.disabled = false;
+    submitBtn.textContent = "إرسال البيانات";
+    sendNote.textContent = (res.why === "timeout")
+      ? "الإرسال خد وقت أطول من المعتاد، ومعرفناش نتأكد إن حجزك اتسجل. جرّب تاني."
+      : "معلش، الحجز مااتسجلش. اتأكد من النت وجرّب تاني.";
   });
 })();
 </script>
 </body>
 </html>
-
