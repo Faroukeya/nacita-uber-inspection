@@ -166,7 +166,7 @@
   .agree.disabled{opacity:.55}
   .agree-hint{font-size:12.5px;color:var(--warn);margin:6px 2px 0}
   .whyfail h2{font-size:15px;margin:0 0 8px}
-  .whyfail ol{margin:0;padding-inline-start:20px}
+  .whyfail ol{margin:0;padding-inline-start:20px;list-style-type:arabic-indic}
   .whyfail li{font-size:13.5px;line-height:1.7;margin:0 0 3px}
   .whyfail .hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
   #termsEnd{height:1px}
@@ -316,17 +316,14 @@
   <p class="sub">COMFORT · UBERX</p>
   <div class="facts">
     <span class="chip">رسوم الكشف 350 جنيه</span>
-    <span class="chip">الكشف صالح 14 يوم</span>
   </div>
 
   <section class="card whyfail">
-    <h2>أكتر 5 أسباب بتترفض بيها العربية</h2>
+    <h2>أكتر 3 أسباب بتترفض بيها العربية</h2>
     <ol>
       <li>كاوتش منتهي (أقدم من 5 سنين) أو مقاسين مختلفين على نفس العربية.</li>
-      <li>تيل أو ديسكات فرامل خلصانة أو فيها شفة عالية.</li>
       <li>لمبات محروقة أو فوانيس مكسورة أو مشروخة.</li>
       <li>زجاج أبواب العملاء مش شغال من الباب نفسه.</li>
-      <li>خدوش أو خبطات واضحة، أو كاوتش داير باب مقطوع أو مش موجود.</li>
     </ol>
     <p class="hint">راجع الخمسة دول قبل ما تيجي، عشان متتعبش في الطريق.</p>
   </section>
@@ -414,6 +411,10 @@
       <div class="note" id="comfort-note" role="status">
         <b>⚠️ اختيار أوبر كومفورت</b>
         في حالة اختيار أوبر كومفورت برجاء التأكد من وجود رسالة بداخل البرنامج أولاً، وذلك لإتاحة الخدمة، غير ذلك لا يوجد قيمة لخدمة كومفورت بدون رسالة.
+      </div>
+      <div class="note" id="comfort-body-rules" role="status" aria-live="polite">
+        العربيات الهاتشباك مش مقبولة، إلا لو الموديل نفسه مذكور في ليستة أوبر<br>
+        العربية لازم تكون 4 أبواب
       </div>
     </section>
 
@@ -510,6 +511,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   const agreeWrap = $("agreeWrap");
   const agreeHint = $("agreeHint");
   const comfortNote = $("comfort-note");
+  const comfortBodyRules = $("comfort-body-rules");
 
   const THIS_YEAR = new Date().getFullYear();
   const YEAR_MIN = 1980;
@@ -834,6 +836,9 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     if (!c) return null;
     return c.value.indexOf('كومفورت') >= 0 ? 5 : 4;
   }
+  // Future per-model flags, keyed by canonical English model label. Populate only from the verified list.
+  var MODEL_FLAGS = Object.create(null);
+
   function minYear(row) {
     var k = svcIdx();
     if (!row || k == null) return 0;
@@ -852,6 +857,12 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     return (row[k] || 0) > 0;
   }
 
+  function refreshComfortBodyRules() {
+    var service = form.querySelector('input[name="service"]:checked');
+    var hasModel = !!document.getElementById('model').value.trim();
+    comfortBodyRules.classList.toggle('show', hasModel && !!service && service.value === 'أوبر كومفورت');
+  }
+
   function refreshNote() {
     var box = document.getElementById('svcWarn');
     var svc = svcName();
@@ -867,6 +878,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     }
     if (msg) { box.textContent = msg; box.hidden = false; }
     else { box.hidden = true; }
+    refreshComfortBodyRules();
   }
 
   function rowEl(row, more, notEligible) {
@@ -942,6 +954,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   function freeTyped() {
     var v = free.value.trim().replace(/\s+/g, ' ');
     hidden.value = v;
+    refreshComfortBodyRules();
     if (v.length >= 2) {
       warn.textContent = 'الموديل ده مش في قايمة الأوبر، فاتأكد إن اسمه مكتوب صح زي الرخصة بالظبط. لو مش متأكد، اكتبه زي ما هو وهيتراجع في الفرع.';
       warn.hidden = false;
@@ -973,7 +986,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     return '';
   };
 
-  box.addEventListener('input', function () { chosen = null; hidden.value = ''; render(); });
+  box.addEventListener('input', function () { chosen = null; hidden.value = ''; refreshComfortBodyRules(); render(); });
   box.addEventListener('focus', function () { if (nz(box.value).length >= 2 && !chosen) render(); });
   box.addEventListener('keydown', function (e) { if (e.key === 'Escape') list.hidden = true; });
   list.addEventListener('click', function (e) {
