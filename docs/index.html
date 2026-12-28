@@ -325,7 +325,6 @@
       <li>لمبات محروقة أو فوانيس مكسورة أو مشروخة.</li>
       <li>زجاج أبواب العملاء مش شغال من الباب نفسه.</li>
     </ol>
-    <p class="hint">راجع الخمسة دول قبل ما تيجي، عشان متتعبش في الطريق.</p>
   </section>
 
   <form id="booking" novalidate>
@@ -411,10 +410,6 @@
       <div class="note" id="comfort-note" role="status">
         <b>⚠️ اختيار أوبر كومفورت</b>
         في حالة اختيار أوبر كومفورت برجاء التأكد من وجود رسالة بداخل البرنامج أولاً، وذلك لإتاحة الخدمة، غير ذلك لا يوجد قيمة لخدمة كومفورت بدون رسالة.
-      </div>
-      <div class="note" id="comfort-body-rules" role="status" aria-live="polite">
-        العربيات الهاتشباك مش مقبولة، إلا لو الموديل نفسه مذكور في ليستة أوبر<br>
-        العربية لازم تكون 4 أبواب
       </div>
     </section>
 
@@ -511,7 +506,6 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   const agreeWrap = $("agreeWrap");
   const agreeHint = $("agreeHint");
   const comfortNote = $("comfort-note");
-  const comfortBodyRules = $("comfort-body-rules");
 
   const THIS_YEAR = new Date().getFullYear();
   const YEAR_MIN = 1980;
@@ -857,14 +851,6 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     return (row[k] || 0) > 0;
   }
 
-  function refreshComfortBodyRules() {
-    var service = document.querySelector('input[name="service"]:checked');
-    var modelField = document.getElementById('model');
-    var note = document.getElementById('comfort-body-rules');
-    var hasModel = !!modelField && !!modelField.value.trim();
-    if (note) note.classList.toggle('show', hasModel && !!service && service.value === 'أوبر كومفورت');
-  }
-
   function refreshNote() {
     var box = document.getElementById('svcWarn');
     var svc = svcName();
@@ -880,7 +866,6 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     }
     if (msg) { box.textContent = msg; box.hidden = false; }
     else { box.hidden = true; }
-    refreshComfortBodyRules();
   }
 
   function rowEl(row, more, notEligible) {
@@ -956,7 +941,6 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   function freeTyped() {
     var v = free.value.trim().replace(/\s+/g, ' ');
     hidden.value = v;
-    refreshComfortBodyRules();
     if (v.length >= 2) {
       warn.textContent = 'الموديل ده مش في قايمة الأوبر، فاتأكد إن اسمه مكتوب صح زي الرخصة بالظبط. لو مش متأكد، اكتبه زي ما هو وهيتراجع في الفرع.';
       warn.hidden = false;
@@ -988,7 +972,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     return '';
   };
 
-  box.addEventListener('input', function () { chosen = null; hidden.value = ''; refreshComfortBodyRules(); render(); });
+  box.addEventListener('input', function () { chosen = null; hidden.value = ''; render(); });
   box.addEventListener('focus', function () { if (nz(box.value).length >= 2 && !chosen) render(); });
   box.addEventListener('keydown', function (e) { if (e.key === 'Escape') list.hidden = true; });
   list.addEventListener('click', function (e) {
