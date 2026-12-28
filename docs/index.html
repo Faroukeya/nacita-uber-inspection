@@ -272,6 +272,7 @@
   .prow .la{font-size:12.5px;color:#5B6B63;direction:ltr;margin-inline-start:auto}
   .prow.more .ar{color:#007A38}
   .prow .yrs{font-size:12px;color:#8A9A92}
+  .prow .eligibility-note{font-size:11px;color:#87948E;white-space:nowrap}
   .warn{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#FFF6E5;border:1px solid #F2D9A6;
         color:#7A5300;font-size:13.5px;line-height:1.6}
   .warn[hidden]{display:none}
@@ -504,7 +505,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     submitBtn.disabled = false;
     submitBtn.removeAttribute("aria-disabled");
     submitBtn.textContent = "إرسال البيانات";
-    sendNote.textContent = "بياناتك بتتسجل في شيت الفرع، والفرع هيأكدلك ميعاد الكشف.";
+    sendNote.textContent = "";
   }
   const agreeWrap = $("agreeWrap");
   const agreeHint = $("agreeHint");
@@ -868,7 +869,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
     else { box.hidden = true; }
   }
 
-  function rowEl(row, more) {
+  function rowEl(row, more, notEligible) {
     var r = el('div', 'prow' + (more ? ' more' : ''));
     r.setAttribute('role', 'option');
     if (row) {
@@ -878,6 +879,7 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
       r.appendChild(el('span', 'la', L.la));
       var y = minYear(row);
       if (y) r.appendChild(el('span', 'yrs', 'من ' + y));
+      if (notEligible) r.appendChild(el('span', 'eligibility-note', 'مش مؤهلة لـ ' + svcName()));
     } else {
       r.appendChild(el('span', 'ar', 'الموديل مش في القايمة — اكتبه بنفسك'));
     }
@@ -894,14 +896,13 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
       var k = KEY[i], ok = true;
       for (t = 0; t < toks.length; t++) if (k.indexOf(toks[t]) < 0) { ok = false; break; }
       if (!ok) continue;
-      if (!inService(CAR[i])) continue;
-      hits.push({ i: i, s: score(i, toks), len: k.length });
+      hits.push({ i: i, eligible: inService(CAR[i]), s: score(i, toks), len: k.length });
     }
     hits.forEach(function (h) { h.p = pen(h.i); h.o = POP[CAR[h.i][2]] || 0; });
-    hits.sort(function (a, b) { return (a.s - b.s) || (a.p - b.p) || (a.o - b.o) || (a.len - b.len); });
+    hits.sort(function (a, b) { return (a.eligible === b.eligible ? 0 : (a.eligible ? -1 : 1)) || (a.s - b.s) || (a.p - b.p) || (a.o - b.o) || (a.len - b.len); });
     var shown = 0;
-    for (i = 0; i < hits.length && shown < 40; i++) {
-      list.appendChild(rowEl(CAR[hits[i].i], false));
+    for (i = 0; i < hits.length; i++) {
+      list.appendChild(rowEl(CAR[hits[i].i], false, !hits[i].eligible));
       shown++;
     }
     if (ALLOW_NOT_FOUND && shown < 40) list.appendChild(rowEl(null, true));
@@ -997,4 +998,3 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
 </script>
 </body>
 </html>
-
