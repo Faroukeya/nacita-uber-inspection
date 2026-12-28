@@ -858,9 +858,11 @@ const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKuSHHuU9UADpR
   }
 
   function refreshComfortBodyRules() {
-    var service = form.querySelector('input[name="service"]:checked');
-    var hasModel = !!document.getElementById('model').value.trim();
-    comfortBodyRules.classList.toggle('show', hasModel && !!service && service.value === 'أوبر كومفورت');
+    var service = document.querySelector('input[name="service"]:checked');
+    var modelField = document.getElementById('model');
+    var note = document.getElementById('comfort-body-rules');
+    var hasModel = !!modelField && !!modelField.value.trim();
+    if (note) note.classList.toggle('show', hasModel && !!service && service.value === 'أوبر كومفورت');
   }
 
   function refreshNote() {
